@@ -1,0 +1,23 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Cover from '../../components/Cover.astro';
+import { formatDate, publishedPosts, tagLabel, tagUrl } from '../../lib/posts';
+const post = (await publishedPosts()).find(({ id }) => id === Astro.params.slug);
+if (!post) return Astro.rewrite('/404');
+const { Content } = await render(post);
+const { data } = post;
+---
+<Base title={data.title} description={data.description}>
+  <article class="entry">
+    <a class="back" href="/#journal">← All entries</a>
+    <header>
+      <time class="kicker" datetime={data.date.toISOString()}>{formatDate(data.date)}</time>
+      <h1>{data.title}</h1>
+      <p class="lede">{data.description}</p>
+      <div class="pills">{data.tags.map((tag) => <a class="pill" href={tagUrl(tag)}>{tagLabel(tag)}</a>)}</div>
+    </header>
+    {data.cover && <Cover cover={data.cover} eager />}
+    <div class="prose"><Content /></div>
+  </article>
+</Base>

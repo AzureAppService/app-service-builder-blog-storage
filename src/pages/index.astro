@@ -1,0 +1,31 @@
+---
+import Base from '../layouts/Base.astro';
+import Cover from '../components/Cover.astro';
+import PostRows from '../components/PostRows.astro';
+import { formatDate, postUrl, publishedPosts } from '../lib/posts';
+import { site } from '../site';
+const posts = await publishedPosts();
+const [featured] = posts;
+---
+<Base>
+  <section class="intro">
+    <p class="kicker"><span class="dot"></span>{site.eyebrow}</p>
+    <h1>{site.headline}</h1>
+    <p>{site.description}</p>
+  </section>
+  {featured && (
+    <section class="feature" aria-labelledby="featured">
+      {featured.data.cover && <Cover cover={featured.data.cover} eager />}
+      <div class="feature-copy">
+        <p class="kicker">01 / LATEST ENTRY</p>
+        <h2 id="featured"><a href={postUrl(featured.id)}>{featured.data.title}</a></h2>
+        <p>{featured.data.description}</p>
+        <div class="feature-meta"><time datetime={featured.data.date.toISOString()}>{formatDate(featured.data.date)}</time><a href={postUrl(featured.id)}>Read entry <span aria-hidden="true">↗</span></a></div>
+      </div>
+    </section>
+  )}
+  <section id="journal" class="journal">
+    <div class="section-title"><h2>Journal</h2><a href="/tags/">Browse tags ↗</a></div>
+    <PostRows posts={posts} />
+  </section>
+</Base>

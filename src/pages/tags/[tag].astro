@@ -1,0 +1,15 @@
+---
+import Base from '../../layouts/Base.astro';
+import PostRows from '../../components/PostRows.astro';
+import { publishedPosts, tagLabel } from '../../lib/posts';
+const tag = Astro.params.tag ?? '';
+const posts = (await publishedPosts()).filter(({ data }) => data.tags.includes(tag));
+if (!posts.length) return Astro.rewrite('/404');
+---
+<Base title={tagLabel(tag)}>
+  <section class="archive">
+    <a class="back" href="/tags/">← All tags</a>
+    <p class="kicker">TAGGED</p><h1>{tagLabel(tag)}</h1>
+    <PostRows posts={posts} />
+  </section>
+</Base>

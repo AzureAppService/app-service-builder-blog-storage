@@ -1,0 +1,25 @@
+---
+import { site } from '../site';
+import '../styles/global.css';
+
+const { title, description = site.description } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <link rel="alternate" type="application/rss+xml" title={`${site.title} RSS`} href="/rss.xml" />
+    <title>{title ? `${title} · ${site.title}` : site.title}</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="masthead wrap">
+      <a class="brand" href="/"><span aria-hidden="true">✷</span> {site.title}<span class="period">.</span></a>
+      <nav aria-label="Main navigation"><a href="/#journal">Journal</a><a href="/tags/">Tags</a><a href="/rss.xml">RSS <span aria-hidden="true">↗</span></a></nav>
+    </header>
+    <main id="main" class="wrap"><slot /></main>
+    <footer class="footer wrap"><span><strong>{site.title}.</strong> {site.footer}</span><a href="/rss.xml">RSS feed ↗</a></footer>
+  </body>
+</html>

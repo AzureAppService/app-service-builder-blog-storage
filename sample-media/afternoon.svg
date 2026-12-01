@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#394a37" opacity=".16"/></pattern>
+    <pattern id="lines" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M0 0V9" stroke="#f4da91" opacity=".45"/></pattern>
+    <clipPath id="frame"><rect x="44" y="44" width="872" height="552" rx="4"/></clipPath>
+  </defs>
+  <path fill="#ccd1a4" d="M0 0h960v640H0z"/>
+  <g clip-path="url(#frame)">
+    <path fill="#dbe0b6" d="M44 44h872v552H44z"/>
+    <path fill="url(#grid)" d="M44 44h872v552H44z"/>
+    <circle cx="670" cy="251" r="141" fill="#ecaf53"/>
+    <circle cx="670" cy="251" r="141" fill="url(#lines)"/>
+    <path d="M28 540 290 222q30-36 62 0l255 318Z" fill="#728069"/>
+    <path d="M371 596 618 325q28-30 55-4l282 258v38Z" fill="#455e4c"/>
+    <path d="M25 596q227-186 441-150 168 29 331 150Z" fill="#263e35"/>
+    <path d="M399 596q210-186 526-98v98Z" fill="#a2a870"/>
+    <path d="M435 596q192-144 490-70m-459 70q192-113 459-45m-407 45q167-79 407-20" fill="none" stroke="#475c48" stroke-width="2"/>
+    <path d="M111 153h35m-17-17v35m55 19h19m-9-9v19" stroke="#475c48" stroke-width="2"/>
+  </g>
+  <rect x="44" y="44" width="872" height="552" rx="4" fill="none" stroke="#475c48" stroke-width="2"/>
+</svg>

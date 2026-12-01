@@ -1,0 +1,10 @@
+components:
+  - name: blog
+    role: web
+    platform: nodejs
+    platformVersion: "24"
+    build: npm ci --omit=dev && npm run package:builder
+    run:
+      start: node dist/server/entry.mjs
+      port: 8080
+      healthCheckPath: /health

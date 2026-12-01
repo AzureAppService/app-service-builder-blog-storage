@@ -1,0 +1,18 @@
+---
+import { getMediaConfiguration } from '../lib/media';
+interface Props { cover: { file: string; alt: string }; eager?: boolean }
+const { cover, eager = false } = Astro.props;
+const configuration = getMediaConfiguration();
+---
+{configuration.status === 'ready'
+  ? <img class="cover" src={`/media/${cover.file}`} alt={cover.alt} loading={eager ? 'eager' : 'lazy'} width="960" height="640" />
+  : <div class="cover media-note">
+      <p class="kicker">POST MEDIA</p>
+      <p>{configuration.status === 'missing' ? 'Media isn’t configured yet.' : 'Media configuration is invalid.'}</p>
+      <p>Connect an Azure Blob Storage container to display this cover. The journal and feed still work.</p>
+    </div>}
+
+<style>
+  .media-note { display: grid; align-content: center; gap: .6rem; padding: 1.5rem; border: 1px dashed var(--line); background: var(--paper); }
+  .media-note p:nth-child(2) { font-family: var(--display); font-size: 1.45rem; }
+</style>

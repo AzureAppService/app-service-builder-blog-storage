@@ -1,0 +1,16 @@
+---
+import Base from '../../layouts/Base.astro';
+import { publishedPosts, tagLabel, tagUrl } from '../../lib/posts';
+const counts = new Map<string, number>();
+for (const { data } of await publishedPosts()) {
+  for (const tag of new Set(data.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+}
+---
+<Base title="Tags">
+  <section class="archive">
+    <p class="kicker">THE INDEX</p><h1>Tags</h1>
+    <ul class="tag-list">
+      {[...counts.keys()].sort().map((tag) => <li><a href={tagUrl(tag)}>{tagLabel(tag)} <span>{counts.get(tag)}</span></a></li>)}
+    </ul>
+  </section>
+</Base>

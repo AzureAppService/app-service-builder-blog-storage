@@ -1,0 +1,14 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { formatDate, postUrl, tagLabel, tagUrl } from '../lib/posts';
+interface Props { posts: CollectionEntry<'posts'>[] }
+const { posts } = Astro.props;
+---
+{posts.length === 0 && <p>No entries yet.</p>}
+{posts.map(({ id, data }) => (
+  <article class="post-row">
+    <time class="kicker" datetime={data.date.toISOString()}>{formatDate(data.date)}</time>
+    <div><h3><a href={postUrl(id)}>{data.title}</a></h3><p>{data.description}</p></div>
+    <div class="pills">{data.tags.map((tag) => <a class="pill" href={tagUrl(tag)}>{tagLabel(tag)}</a>)}</div>
+  </article>
+))}
