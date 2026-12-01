@@ -6,11 +6,23 @@ A compact, public journal with Markdown posts, tag archives and RSS. The posts l
 
 ## Run locally
 
-Use Node.js 24 and npm.
+Use Git, Node.js 24, and npm. Clone the starter and install its locked dependencies:
 
 ```sh
+git clone https://github.com/AzureAppService/app-service-builder-blog-storage.git
+cd app-service-builder-blog-storage
 npm ci
+```
+
+Start the development server and open `http://127.0.0.1:4321/`:
+
+```sh
 npm run dev
+```
+
+Stop the server with Ctrl+C, then build and test:
+
+```sh
 npm run lint
 npm run build
 npm test
@@ -27,13 +39,109 @@ npm test
 
 ## Deploy on App Service Builder
 
-Use the [Builder ZIP or local source flow](https://builder.appservice.azure.com/docs/guides/deploy-zip-source/), or connect your new repository. Keep `builder.yaml` at the source root, and exclude `node_modules`, `dist`, `.astro` and `.env` from ZIP uploads. Builder installs dependencies, builds for Node.js 24 and checks `/health` on port 8080. Set Builder [visitor authentication](https://builder.appservice.azure.com/docs/guides/authentication/) to **Disabled** for this public blog. Once Builder reports the public URL, save it as `SITE_URL`; you can deploy that change together with the storage connection below.
+### Prerequisites and first deployment
 
-### Connect Blob Storage after deploying
+Install the [latest Builder CLI](https://builder.appservice.azure.com/docs/quickstarts/builder-cli/#install-the-cli). Use the Azure CLI (`az`), `curl`, `unzip`, and Bash for the commands below. You need an Azure public-cloud dev/test subscription, permission to create a resource group, a storage account and a Builder app, and permission to assign Azure roles on the container (or an administrator who can make those assignments). Sign in to Azure CLI, Builder CLI, and the [Builder portal](https://builder.appservice.azure.com/) in the same tenant.
 
-1. Create a general-purpose v2 storage account and a private Blob container (for example `post-media`) reachable over HTTPS by Builder. Disable anonymous access and shared-key access. With an authorized Entra upload identity, upload `sample-media/afternoon.png` as `afternoon.png` with content type `image/png`.
-2. Enable the app's **system-assigned managed identity** on its **Identity** page. This is the workload identity, not visitor sign-in; leave visitor authentication off. Grant it **Storage Blob Data Reader** scoped to the container, not the account or resource group.
-3. In **Architecture → Add connection**, choose **Blob Storage**, select the account and container, and select the system-assigned identity. Map the Blob endpoint to `AZURE_STORAGE_ACCOUNT_URL` (standard Azure public-cloud Blob endpoint, such as `https://example.blob.core.windows.net`) and the container to `AZURE_STORAGE_CONTAINER`. Do not enter a key, SAS URL or connection string. Save the connection and deploy the source again so the new version picks up the runtime configuration.
-4. Open `/media/afternoon.png` on the deployed site and confirm it returns `200` with `Content-Type: image/png`; then reload the homepage. If media is unavailable, check the deployed version, container assignment, blob content type and runtime logs. Azure RBAC grants can take time to propagate. A successful `/health` only means the journal process is healthy.
+From the clone, commit any customizations you want to deploy. Don't commit `.env`, credentials, or build outputs. Use the [prepared-manifest CLI flow](https://builder.appservice.azure.com/docs/guides/deploy-zip-source/#deploy-the-zip): extract the manifest from the archive so the separate upload has exactly the same bytes as the root `builder.yaml`. ZIP-only uploads are not ready for use in the shared preview.
 
-Although the container is private, published images are intentionally public through the blog. Keep unpublished or sensitive assets in a separate container.
+Choose a new resource group and an unused app name. Run the commands as one block: deployment only runs if resource group creation, app creation, and packaging succeed.
+
+```sh
+SUBSCRIPTION='<your Azure subscription ID>'
+RG='<new dedicated dev/test resource group name>'
+APP='<your Builder app name>'
+REGION='westus2'
+ZIP='../fieldnotes-storage-source.zip'
+MANIFEST='../fieldnotes-storage-source.builder.yaml'
+
+az login &&
+builder login &&
+az group create --subscription "$SUBSCRIPTION" --name "$RG" --location "$REGION" &&
+builder app create --name "$APP" --subscription "$SUBSCRIPTION" \
+  --resource-group "$RG" --location "$REGION" --json &&
+git archive --format=zip --output="$ZIP" HEAD &&
+unzip -p "$ZIP" builder.yaml > "$MANIFEST" &&
+builder app deploy --name "$APP" --subscription "$SUBSCRIPTION" \
+  --resource-group "$RG" --source-archive "$ZIP" --manifest "$MANIFEST" --json
+```
+
+Choose a [supported region](https://builder.appservice.azure.com/docs/resources/regions/) with Node.js 24 (the example uses West US 2) and wait for `Succeeded`. Open the app in the Builder portal. For a public blog, set [visitor authentication](https://builder.appservice.azure.com/docs/guides/authentication/) to **Disabled** if your tenant allows public access. The homepage should load and show **Media isn’t configured yet**.
+
+On **Identity**, turn on **System assigned**, use **Save only** to keep the current version until storage is configured, and copy the identity's **Object (principal) ID**. This workload identity for Blob requests is separate from visitor authentication.
+
+### Provision and seed Blob Storage
+
+Builder's Connections wizard selects existing resources; it does not create the account or container. In the same shell and from the clone, create a dedicated account and private container. The standard public-cloud Blob HTTPS endpoint must be reachable by both Builder and your upload client. This dev/test example leaves network access to the public endpoint enabled but denies anonymous Blob requests and Shared Key authorization. If your organization disallows this topology, ask your administrator for a supported network path; a private endpoint alone does not give Builder a route.
+
+```sh
+ACCOUNT='<globally unique name, 3-24 lowercase letters and digits>'
+CONTAINER='post-media'
+
+az storage account create --subscription "$SUBSCRIPTION" --resource-group "$RG" \
+  --name "$ACCOUNT" --location "$REGION" --kind StorageV2 --sku Standard_LRS \
+  --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false \
+  --allow-shared-key-access false --public-network-access Enabled --default-action Allow
+
+ACCOUNT_ID=$(az storage account show --subscription "$SUBSCRIPTION" \
+  --resource-group "$RG" --name "$ACCOUNT" --query id --output tsv)
+az storage container-rm create --subscription "$SUBSCRIPTION" \
+  --storage-account "$ACCOUNT_ID" --name "$CONTAINER" --public-access off
+SCOPE="$ACCOUNT_ID/blobServices/default/containers/$CONTAINER"
+```
+
+Grant the Builder identity **Storage Blob Data Reader** on that container only. For the one-time upload, use a different identity: the commands below grant the signed-in Entra user **Storage Blob Data Contributor** on the same container. Skip the uploader grant if that user already has sufficient Blob data permissions. Have your administrator run the role assignment commands if you're not allowed to assign roles.
+
+```sh
+APP_PRINCIPAL_ID='<Object (principal) ID from the Builder Identity page>'
+az role assignment create --subscription "$SUBSCRIPTION" --scope "$SCOPE" \
+  --assignee-object-id "$APP_PRINCIPAL_ID" --assignee-principal-type ServicePrincipal \
+  --role 'Storage Blob Data Reader'
+
+UPLOADER_ID=$(az ad signed-in-user show --query id --output tsv)
+az role assignment create --subscription "$SUBSCRIPTION" --scope "$SCOPE" \
+  --assignee-object-id "$UPLOADER_ID" --assignee-principal-type User \
+  --role 'Storage Blob Data Contributor'
+```
+
+Allow time for Azure RBAC to propagate, then upload the checked-in sample image with Entra authentication. Do not use a key, SAS URL, or connection string.
+
+```sh
+az storage blob upload --subscription "$SUBSCRIPTION" --auth-mode login \
+  --account-name "$ACCOUNT" --container-name "$CONTAINER" \
+  --name afternoon.png --file sample-media/afternoon.png --content-type image/png
+```
+
+### Connect and verify the deployed app
+
+1. In Builder, open **Architecture → Add connection → Blob Storage**. Select the storage account and container you created. Under **Authentication**, select the app's **system-assigned managed identity**. Review the mappings before saving:
+
+   | Connection setting | Runtime variable | Value |
+   | --- | --- | --- |
+   | Account URL | `AZURE_STORAGE_ACCOUNT_URL` | `https://<account>.blob.core.windows.net/` |
+   | Container | `AZURE_STORAGE_CONTAINER` | `post-media` |
+
+   Save the named connection. Do not add these two connection-owned settings as manual variables. See [Builder Connections](https://builder.appservice.azure.com/docs/guides/connect-to-services/).
+2. Copy the app's public HTTPS origin from **Overview**, and set `SITE_URL` to that origin in **Variables** so RSS links to the deployed host. [Deploy the saved configuration](https://builder.appservice.azure.com/docs/guides/deploy-zip-source/#deploy-configuration-changes) with **Save and deploy** or this command:
+
+   ```sh
+   builder app deploy --name "$APP" --subscription "$SUBSCRIPTION" \
+     --resource-group "$RG" --active-source
+   ```
+
+   This rebuilds the active ZIP with the current connection and variables; reactivating an older version does not. If Builder reports `AppVersionSourceUploadRequired`, confirm the app name and resource group, then rerun only the `builder app deploy` command above that includes both `--source-archive` and `--manifest`. Wait for the new deployment to succeed.
+3. From the repository root, substitute your public HTTPS origin and check that the app serves the uploaded bytes. The first command should show HTTP `200` and `Content-Type: image/png`; `cmp` should exit successfully without output.
+
+   ```sh
+   SITE_URL='https://<your-app-host>'
+   curl -fsS -D - -o /dev/null "$SITE_URL/media/afternoon.png"
+   curl -fsS "$SITE_URL/media/afternoon.png" | cmp sample-media/afternoon.png -
+   ```
+
+   Reload the homepage to see the image and confirm `/rss.xml` links to your host. If the media check fails, verify the connection is on the active version, the app principal has the container-scoped reader role, and the blob exists with the right filename and content type. Check Builder runtime logs and allow time for role propagation. `/health` checks the app process, not Storage access.
+
+### Costs, security, and cleanup
+
+Use dev/test resources only. Check [Azure Blob Storage pricing](https://azure.microsoft.com/pricing/details/storage/blobs/) for storage, requests, and transfer charges. Although the container is private, the app intentionally serves published images to blog visitors. Keep sensitive and unpublished assets in a separate container.
+
+When you're finished, remove any temporary uploader assignment you added. If the resource group was created solely for this walkthrough, verify it contains only your test resources before deleting it in Azure Portal. If you used a shared group, delete only the app and storage resources you created; do not delete the group or unrelated resources.
