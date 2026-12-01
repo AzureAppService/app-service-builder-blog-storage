@@ -41,23 +41,32 @@ npm test
 
 ### Prerequisites and first deployment
 
-Use the Azure CLI (`az`), `curl`, and a Bash-compatible shell for the commands below. You need an Azure public-cloud dev/test subscription, permission to create a resource group, a storage account and a Builder app, and permission to assign Azure roles on the container (or an administrator who can make those assignments). Sign in to both Azure CLI and the [Builder portal](https://builder.appservice.azure.com/) in the same tenant.
+Install the [latest Builder CLI](https://builder.appservice.azure.com/docs/quickstarts/builder-cli/#install-the-cli). Use the Azure CLI (`az`), `curl`, `unzip`, and Bash for the commands below. You need an Azure public-cloud dev/test subscription, permission to create a resource group, a storage account and a Builder app, and permission to assign Azure roles on the container (or an administrator who can make those assignments). Sign in to Azure CLI, Builder CLI, and the [Builder portal](https://builder.appservice.azure.com/) in the same tenant.
 
-From the clone, package the committed source, including the root `builder.yaml`. Commit any customizations you want included first; don't commit `.env`, credentials, or build outputs.
+From the clone, commit any customizations you want to deploy. Don't commit `.env`, credentials, or build outputs. Use the [prepared-manifest CLI flow](https://builder.appservice.azure.com/docs/guides/deploy-zip-source/#deploy-the-zip): extract the manifest from the archive so the separate upload has exactly the same bytes as the root `builder.yaml`. ZIP-only uploads are not ready for use in the shared preview.
 
 ```sh
-git archive --format=zip --output=../fieldnotes-storage-source.zip HEAD
-
-az login
 SUBSCRIPTION='<your Azure subscription ID>'
 RG='<new dedicated dev/test resource group name>'
+APP='<your Builder app name>'
 REGION='westus2'
+ZIP='../fieldnotes-storage-source.zip'
+MANIFEST='../fieldnotes-storage-source.builder.yaml'
+
+az login
+builder login
 az group create --subscription "$SUBSCRIPTION" --name "$RG" --location "$REGION"
+builder app create --name "$APP" --subscription "$SUBSCRIPTION" \
+  --resource-group "$RG" --location "$REGION" --json
+git archive --format=zip --output="$ZIP" HEAD &&
+unzip -p "$ZIP" builder.yaml > "$MANIFEST" &&
+builder app deploy --name "$APP" --subscription "$SUBSCRIPTION" \
+  --resource-group "$RG" --source-archive "$ZIP" --manifest "$MANIFEST" --json
 ```
 
-In the Builder portal, create an app without a GitHub connection in that resource group and a [supported region](https://builder.appservice.azure.com/docs/resources/regions/) with Node.js 24 (the example uses West US 2). In **Versions → Upload ZIP and deploy**, select `fieldnotes-storage-source.zip` and wait for success. See the [ZIP deployment walkthrough](https://builder.appservice.azure.com/docs/guides/deploy-zip-source/). The homepage should load and show **Media isn’t configured yet**.
+Choose a [supported region](https://builder.appservice.azure.com/docs/resources/regions/) with Node.js 24 (the example uses West US 2) and wait for `Succeeded`. Open the app in the Builder portal. For a public blog, set [visitor authentication](https://builder.appservice.azure.com/docs/guides/authentication/) to **Disabled** if your tenant allows public access. The homepage should load and show **Media isn’t configured yet**.
 
-On **Identity**, turn on **System assigned**, use **Save only** to keep the current version until storage is configured, and copy the identity's **Object (principal) ID**. This is the workload identity for Blob requests. Separately, for a public blog, set [visitor authentication](https://builder.appservice.azure.com/docs/guides/authentication/) to **Disabled** if your tenant allows public access.
+On **Identity**, turn on **System assigned**, use **Save only** to keep the current version until storage is configured, and copy the identity's **Object (principal) ID**. This workload identity for Blob requests is separate from visitor authentication.
 
 ### Provision and seed Blob Storage
 
@@ -111,7 +120,14 @@ az storage blob upload --subscription "$SUBSCRIPTION" --auth-mode login \
    | Container | `AZURE_STORAGE_CONTAINER` | `post-media` |
 
    Save the named connection. Do not add these two connection-owned settings as manual variables. See [Builder Connections](https://builder.appservice.azure.com/docs/guides/connect-to-services/).
-2. Copy the app's public HTTPS origin from **Overview**, and set `SITE_URL` to that origin in **Variables** so RSS links to the deployed host. Return to **Versions → Upload ZIP and deploy** and deploy the same `fieldnotes-storage-source.zip` again. Wait until the new deployment succeeds. Reactivating an older version does not capture the new connection or variables.
+2. Copy the app's public HTTPS origin from **Overview**, and set `SITE_URL` to that origin in **Variables** so RSS links to the deployed host. [Deploy the saved configuration](https://builder.appservice.azure.com/docs/guides/deploy-zip-source/#deploy-configuration-changes) with **Save and deploy** or this command:
+
+   ```sh
+   builder app deploy --name "$APP" --subscription "$SUBSCRIPTION" \
+     --resource-group "$RG" --active-source
+   ```
+
+   This rebuilds the active ZIP with the current connection and variables; reactivating an older version does not. If Builder reports `AppVersionSourceUploadRequired`, repeat the prepared-manifest deployment above. Wait for the new deployment to succeed.
 3. From the repository root, substitute your public HTTPS origin and check that the app serves the uploaded bytes. The first command should show HTTP `200` and `Content-Type: image/png`; `cmp` should exit successfully without output.
 
    ```sh
