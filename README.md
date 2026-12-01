@@ -45,6 +45,8 @@ Install the [latest Builder CLI](https://builder.appservice.azure.com/docs/quick
 
 From the clone, commit any customizations you want to deploy. Don't commit `.env`, credentials, or build outputs. Use the [prepared-manifest CLI flow](https://builder.appservice.azure.com/docs/guides/deploy-zip-source/#deploy-the-zip): extract the manifest from the archive so the separate upload has exactly the same bytes as the root `builder.yaml`. ZIP-only uploads are not ready for use in the shared preview.
 
+Choose a new resource group and an unused app name. Run the commands as one block: deployment only runs if resource group creation, app creation, and packaging succeed.
+
 ```sh
 SUBSCRIPTION='<your Azure subscription ID>'
 RG='<new dedicated dev/test resource group name>'
@@ -53,11 +55,11 @@ REGION='westus2'
 ZIP='../fieldnotes-storage-source.zip'
 MANIFEST='../fieldnotes-storage-source.builder.yaml'
 
-az login
-builder login
-az group create --subscription "$SUBSCRIPTION" --name "$RG" --location "$REGION"
+az login &&
+builder login &&
+az group create --subscription "$SUBSCRIPTION" --name "$RG" --location "$REGION" &&
 builder app create --name "$APP" --subscription "$SUBSCRIPTION" \
-  --resource-group "$RG" --location "$REGION" --json
+  --resource-group "$RG" --location "$REGION" --json &&
 git archive --format=zip --output="$ZIP" HEAD &&
 unzip -p "$ZIP" builder.yaml > "$MANIFEST" &&
 builder app deploy --name "$APP" --subscription "$SUBSCRIPTION" \
@@ -127,7 +129,7 @@ az storage blob upload --subscription "$SUBSCRIPTION" --auth-mode login \
      --resource-group "$RG" --active-source
    ```
 
-   This rebuilds the active ZIP with the current connection and variables; reactivating an older version does not. If Builder reports `AppVersionSourceUploadRequired`, repeat the prepared-manifest deployment above. Wait for the new deployment to succeed.
+   This rebuilds the active ZIP with the current connection and variables; reactivating an older version does not. If Builder reports `AppVersionSourceUploadRequired`, confirm the app name and resource group, then rerun only the `builder app deploy` command above that includes both `--source-archive` and `--manifest`. Wait for the new deployment to succeed.
 3. From the repository root, substitute your public HTTPS origin and check that the app serves the uploaded bytes. The first command should show HTTP `200` and `Content-Type: image/png`; `cmp` should exit successfully without output.
 
    ```sh
