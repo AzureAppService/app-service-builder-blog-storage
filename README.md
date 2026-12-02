@@ -2,8 +2,6 @@
 
 A compact, public journal with Markdown posts, tag archives and RSS. The posts live in the source; a private Azure Blob Storage container provides the images via the app's managed identity. The journal runs without storage and displays a placeholder on entries with an unconfigured cover.
 
-[Open the hosted demo](https://fieldnotes-blog-blob-90d496da.app.westus2.builderapps.dev)
-
 ## Run locally
 
 Use Git, Node.js 24, and npm. Clone the starter and install its locked dependencies:
